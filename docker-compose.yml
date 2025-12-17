@@ -1,0 +1,33 @@
+services:
+  # Development container - use for interactive development
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    volumes:
+      - .:/app
+      - dev-pip-cache:/home/developer/.local
+    working_dir: /app
+    stdin_open: true
+    tty: true
+    environment:
+      - OPENROUTER_API_KEY
+      - HF_TOKEN
+      - TOGETHER_API_KEY
+      - FIREWORKS_API_KEY
+
+  # Production CLI - use for running commands
+  cli:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ./data:/data
+    environment:
+      - OPENROUTER_API_KEY
+      - HF_TOKEN
+      - TOGETHER_API_KEY
+      - FIREWORKS_API_KEY
+
+volumes:
+  dev-pip-cache:

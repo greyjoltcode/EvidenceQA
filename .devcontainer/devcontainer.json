@@ -1,0 +1,35 @@
+{
+    "name": "Evidence Pack Q&A Dev",
+    "build": {
+        "dockerfile": "../Dockerfile.dev",
+        "context": ".."
+    },
+    "workspaceFolder": "/app",
+    "workspaceMount": "source=${localWorkspaceFolder},target=/app,type=bind,consistency=cached",
+    "remoteUser": "developer",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-python.python",
+                "ms-python.vscode-pylance",
+                "charliermarsh.ruff"
+            ],
+            "settings": {
+                "python.defaultInterpreterPath": "/home/developer/.local/bin/python",
+                "python.terminal.activateEnvironment": false,
+                "terminal.integrated.defaultProfile.linux": "bash"
+            }
+        }
+    },
+    "postCreateCommand": "pip install --user -e '.[dev]'",
+    "postStartCommand": "echo 'Development container ready. Run: evidenceqa --help'",
+    "containerEnv": {
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONUNBUFFERED": "1"
+    },
+    "mounts": [
+        "source=${localWorkspaceFolder}/samples,target=/app/samples,type=bind,consistency=cached"
+    ],
+    "forwardPorts": [],
+    "features": {}
+}
