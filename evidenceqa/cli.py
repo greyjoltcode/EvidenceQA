@@ -317,8 +317,13 @@ def ask(
         # Build evidence pack within token limit
         evidence_pack = build_evidence_pack(search_results, max_tokens=max_evidence_tokens)
 
+        # Calculate total evidence tokens
+        total_evidence_tokens = sum(sp.passage.token_count for sp in evidence_pack)
+        logger.debug(f"Evidence pack: {len(evidence_pack)} passages, ~{total_evidence_tokens} tokens")
+
         if show_evidence:
             _display_evidence_pack(evidence_pack)
+            console.print(f"[dim]Evidence: {len(evidence_pack)} passages, ~{total_evidence_tokens} tokens[/dim]\n")
 
         # Create LLM client
         if base_url:

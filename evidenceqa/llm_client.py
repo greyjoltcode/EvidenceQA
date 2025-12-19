@@ -147,8 +147,15 @@ class LLMClient:
                         error_message=f"Model refused: {choice.message.refusal}",
                     )
 
-                # Log finish reason if no content
-                if choice.finish_reason:
+                # Handle finish_reason: length with empty content
+                if choice.finish_reason == "length":
+                    logger.warning(f"Empty content with finish_reason: {choice.finish_reason}")
+                    raise EvidenceQAError(
+                        ErrorCode.MODEL_SERVER_ERROR,
+                        error_message="Model hit token limit before generating response. "
+                                      "Try reducing --max-evidence-tokens or --top-k.",
+                    )
+                elif choice.finish_reason:
                     logger.warning(f"Empty content with finish_reason: {choice.finish_reason}")
 
             raise EvidenceQAError(
