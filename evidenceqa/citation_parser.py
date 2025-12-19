@@ -38,8 +38,8 @@ class CitationParser:
     # Strict pattern: [C followed by exactly 6 digits]
     CITATION_PATTERN = re.compile(r"\[C(\d{6})\]")
 
-    # Lenient pattern: [C followed by any digits, case-insensitive]
-    LENIENT_PATTERN = re.compile(r"\[C\s*(\d+)\]", re.IGNORECASE)
+    # Lenient pattern: [C followed by any digits, with optional spaces, case-insensitive]
+    LENIENT_PATTERN = re.compile(r"\[\s*C\s*(\d+)\s*\]", re.IGNORECASE)
 
     def extract_citations(self, text: str) -> list[str]:
         """Extract citation IDs from text using strict pattern.

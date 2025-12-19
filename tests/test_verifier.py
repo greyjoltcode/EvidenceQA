@@ -62,8 +62,8 @@ class TestVerifier:
         result = verifier.verify(sample_evidence, draft_answer)
 
         assert result.passed
-        assert result.corrected_answer is None
         assert result.final_answer == draft_answer
+        assert result.original_answer == draft_answer
 
     def test_verify_returns_corrections(
         self, verifier, mock_client, sample_evidence, draft_answer
@@ -81,7 +81,7 @@ class TestVerifier:
         result = verifier.verify(sample_evidence, draft_answer)
 
         assert not result.passed
-        assert result.corrected_answer is not None
+        assert result.final_answer != result.original_answer
         assert "C000002" in result.final_answer.citations
         assert "Added efficacy citation" in result.corrections_made
 
