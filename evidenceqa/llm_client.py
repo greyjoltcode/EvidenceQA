@@ -46,7 +46,7 @@ DEFAULT_BASE_URL = PROVIDER_PRESETS[DEFAULT_PROVIDER]["base_url"]
 DEFAULT_API_KEY = "dummy"  # Placeholder, will be replaced by env var
 DEFAULT_MODEL = PROVIDER_PRESETS[DEFAULT_PROVIDER]["model"]
 DEFAULT_TIMEOUT = 120.0
-DEFAULT_MAX_TOKENS = 2048
+DEFAULT_MAX_TOKENS = 4096
 
 
 @dataclass
@@ -131,8 +131,25 @@ class LLMClient:
             )
 
             # Extract response text
-            if response.choices and response.choices[0].message.content:
-                return response.choices[0].message.content
+            logger.debug(f"API response: {response}")
+
+            if response.choices:
+                choice = response.choices[0]
+                logger.debug(f"Choice: finish_reason={choice.finish_reason}, message={choice.message}")
+
+                if choice.message.content:
+                    return choice.message.content
+
+                # Check for refusal or content filter
+                if hasattr(choice.message, 'refusal') and choice.message.refusal:
+                    raise EvidenceQAError(
+                        ErrorCode.MODEL_SERVER_ERROR,
+                        error_message=f"Model refused: {choice.message.refusal}",
+                    )
+
+                # Log finish reason if no content
+                if choice.finish_reason:
+                    logger.warning(f"Empty content with finish_reason: {choice.finish_reason}")
 
             raise EvidenceQAError(
                 ErrorCode.INVALID_RESPONSE,
