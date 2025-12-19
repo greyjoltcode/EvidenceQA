@@ -17,6 +17,47 @@ The tool:
 4. Asks Nemotron 3 Nano to answer using ONLY the Evidence Pack, returning citations
 5. Optionally runs a Verifier pass to check and fix unsupported claims
 
+## How It Works
+
+Evidence Pack Q&A implements a **Retrieval-Augmented Generation (RAG)** pattern with a key difference: every claim in the answer must be explicitly cited back to source passages. This creates an auditable chain of evidence.
+
+### The Two-Pass Architecture
+
+```
+                           INDEXING (one-time)
+┌──────────────┐    ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
+│  Documents   │───▶│    Ingest    │───▶│    Chunk     │───▶│    Index     │
+│  .md .txt    │    │   (parse)    │    │  (split by   │    │   (SQLite    │
+│  .pdf        │    │              │    │   heading)   │    │   + BM25)    │
+└──────────────┘    └──────────────┘    └──────────────┘    └──────────────┘
+
+
+                              QUERY (per question)
+┌──────────────┐    ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
+│   Question   │───▶│  BM25 Search │───▶│   Evidence   │───▶│   Answer     │
+│              │    │  (top-k)     │    │     Pack     │    │  Generator   │
+└──────────────┘    └──────────────┘    └──────────────┘    └──────────────┘
+                                                                   │
+                                              ┌────────────────────┘
+                                              ▼
+                                        ┌──────────────┐    ┌──────────────┐
+                                        │   Citation   │───▶│    Final     │
+                                        │   Verifier   │    │    Answer    │
+                                        │  (optional)  │    │   + JSON     │
+                                        └──────────────┘    └──────────────┘
+```
+
+### Why Evidence-Based Citations?
+
+Traditional RAG systems retrieve context but don't track *which* context supports *which* claim. Evidence Pack Q&A solves this by:
+
+- **Stable IDs**: Each passage gets a deterministic ID (e.g., `C000001`) that persists across sessions
+- **Inline Citations**: Every factual claim in the answer includes `[C000001]` style citations
+- **Verification Pass**: An optional second LLM call checks that citations actually support the claims
+- **Auditability**: Users can trace any statement back to its source document and passage
+
+This is critical for high-stakes domains like clinical trials, legal analysis, and regulatory compliance where "trust but verify" isn't enough.
+
 ## Quick Start (5 Minutes)
 
 ### 1. Install the package
@@ -248,25 +289,117 @@ Citations use stable passage IDs in brackets: `[C000001]`
 
 ## Architecture
 
+### System Overview
+
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                     evidenceqa CLI                          │
-├─────────────────────────────────────────────────────────────┤
-│  index          │  ask                                      │
-│  ├── ingest     │  ├── retrieve (BM25)                     │
-│  ├── chunk      │  ├── build evidence pack                  │
-│  └── store      │  ├── generate answer (LLM)               │
-│      (SQLite)   │  ├── parse JSON                          │
-│                 │  └── verify (optional LLM)                │
-└─────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-                    ┌──────────────────┐
-                    │   vLLM Server    │
-                    │  (OpenAI API)    │
-                    │                  │
-                    │  Nemotron 3 Nano │
-                    └──────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                            evidenceqa CLI                                    │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│   INDEX COMMAND                         ASK COMMAND                          │
+│   ─────────────                         ───────────                          │
+│                                                                              │
+│   ┌─────────┐   ┌─────────┐             ┌─────────┐   ┌─────────────────┐   │
+│   │ ingest  │──▶│  chunk  │             │  BM25   │──▶│  Evidence Pack  │   │
+│   │ (files) │   │ (split) │             │ search  │   │    Builder      │   │
+│   └─────────┘   └────┬────┘             └─────────┘   └────────┬────────┘   │
+│                      │                                          │            │
+│                      ▼                                          ▼            │
+│              ┌──────────────┐                         ┌─────────────────┐   │
+│              │   SQLite     │◀────── load ───────────│  Prompt Builder │   │
+│              │    Index     │                         └────────┬────────┘   │
+│              └──────────────┘                                  │            │
+│                                                                ▼            │
+│                                                   ┌─────────────────────┐   │
+│                                                   │   JSON Parser       │   │
+│                                                   │   (robust parsing)  │   │
+│                                                   └─────────────────────┘   │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                         │
+                                         │ OpenAI-compatible API
+                                         ▼
+              ┌─────────────────────────────────────────────────────┐
+              │              Inference Provider                      │
+              │  ┌───────────┬───────────┬───────────┬───────────┐  │
+              │  │ OpenRouter│ Together  │ Fireworks │   vLLM    │  │
+              │  │  (free)   │    AI     │    AI     │  (local)  │  │
+              │  └───────────┴───────────┴───────────┴───────────┘  │
+              │                                                      │
+              │                  Nemotron 3 Nano                     │
+              │              (30B params, 3B active)                 │
+              └─────────────────────────────────────────────────────┘
+```
+
+### Request Flow Detail
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│                          ASK "What were the adverse events?"              │
+└──────────────────────────────────────────────────────────────────────────┘
+                                         │
+                                         ▼
+┌──────────────────────────────────────────────────────────────────────────┐
+│  1. RETRIEVE                                                              │
+│     ┌─────────────────────────────────────────────────────────────────┐  │
+│     │  Query: "adverse events"                                         │  │
+│     │  ───────────────────────                                         │  │
+│     │  BM25 tokenize → score passages → rank → top-k (default: 30)    │  │
+│     │                                                                   │  │
+│     │  Result: [C000005: 0.82, C000006: 0.71, C000001: 0.45, ...]     │  │
+│     └─────────────────────────────────────────────────────────────────┘  │
+└──────────────────────────────────────────────────────────────────────────┘
+                                         │
+                                         ▼
+┌──────────────────────────────────────────────────────────────────────────┐
+│  2. BUILD EVIDENCE PACK                                                   │
+│     ┌─────────────────────────────────────────────────────────────────┐  │
+│     │  --- PASSAGE C000005 ---                                         │  │
+│     │  Source: safety_report.md                                        │  │
+│     │  Title: Overall Safety Profile                                   │  │
+│     │                                                                   │  │
+│     │  The safety profile of XYZ-42 was acceptable with predominantly │  │
+│     │  mild adverse events. No deaths occurred during the study...     │  │
+│     │  --- END PASSAGE ---                                             │  │
+│     │                                                                   │  │
+│     │  [... more passages up to max_evidence_tokens ...]               │  │
+│     └─────────────────────────────────────────────────────────────────┘  │
+└──────────────────────────────────────────────────────────────────────────┘
+                                         │
+                                         ▼
+┌──────────────────────────────────────────────────────────────────────────┐
+│  3. GENERATE (LLM Pass 1)                                                 │
+│     ┌─────────────────────────────────────────────────────────────────┐  │
+│     │  System: "Answer using ONLY the Evidence Pack. Cite sources."   │  │
+│     │  User: Question + Evidence Pack                                  │  │
+│     │                                                                   │  │
+│     │  → Nemotron 3 Nano generates structured JSON response            │  │
+│     └─────────────────────────────────────────────────────────────────┘  │
+└──────────────────────────────────────────────────────────────────────────┘
+                                         │
+                                         ▼
+┌──────────────────────────────────────────────────────────────────────────┐
+│  4. VERIFY (LLM Pass 2 - optional)                                        │
+│     ┌─────────────────────────────────────────────────────────────────┐  │
+│     │  System: "Verify citations support the claims. Fix if needed."  │  │
+│     │  User: Draft answer + Cited passages                             │  │
+│     │                                                                   │  │
+│     │  → Returns {"verdict": "pass"} or corrected answer               │  │
+│     └─────────────────────────────────────────────────────────────────┘  │
+└──────────────────────────────────────────────────────────────────────────┘
+                                         │
+                                         ▼
+┌──────────────────────────────────────────────────────────────────────────┐
+│  5. OUTPUT                                                                │
+│     {                                                                     │
+│       "answer": "The most common adverse events were nausea (13.4%),     │
+│                  headache (9.7%), and injection site reactions (8.2%)    │
+│                  [C000005]. No serious adverse events were attributed    │
+│                  to the study drug [C000006].",                          │
+│       "citations": ["C000005", "C000006"],                               │
+│       "confidence": "high"                                               │
+│     }                                                                     │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Key Components
@@ -395,6 +528,30 @@ export OPENROUTER_API_KEY="sk-or-..."
 docker compose run --rm cli index /data --out /data/index.db
 docker compose run --rm cli ask "Question?" -i /data/index.db
 ```
+
+## Use Cases
+
+Evidence Pack Q&A is designed for scenarios where **traceability matters**:
+
+### Clinical Trials & Drug Development
+- Analyze clinical study reports, protocols, and investigator brochures
+- Extract safety signals with citations to source documents
+- Answer regulatory questions with auditable evidence chains
+
+### Regulatory & Compliance
+- Review submission dossiers (IND, NDA, BLA)
+- Cross-reference claims against supporting documentation
+- Prepare responses to regulatory queries
+
+### Legal & Contract Analysis
+- Interrogate contract terms with cited clause references
+- Review discovery documents with traceable findings
+- Audit compliance with specific policy sections
+
+### Research & Knowledge Management
+- Query internal knowledge bases with source attribution
+- Literature review with citation tracking
+- Technical documentation Q&A
 
 ## Troubleshooting
 
