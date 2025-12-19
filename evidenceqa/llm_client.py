@@ -23,11 +23,6 @@ PROVIDER_PRESETS = {
         "model": "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-FP8",
         "api_key_env": None,  # vLLM uses dummy key
     },
-    "huggingface": {
-        "base_url": "https://router.huggingface.co/v1",
-        "model": "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16:fireworks-ai",
-        "api_key_env": "HF_TOKEN",
-    },
     "openrouter": {
         "base_url": "https://openrouter.ai/api/v1",
         "model": "nvidia/nemotron-3-nano-30b-a3b:free",
@@ -324,13 +319,12 @@ def create_client_from_provider(
 
     Supported providers:
     - openrouter: Free tier available, no GPU needed
-    - huggingface: Routes to various providers via HF Inference
     - together: Together AI API
     - fireworks: Fireworks AI API
     - vllm: Local vLLM server
 
     Args:
-        provider: Provider name (openrouter, huggingface, together, fireworks, vllm).
+        provider: Provider name (openrouter, together, fireworks, vllm).
         api_key: API key (if None, reads from environment).
         model: Model override (if None, uses provider default).
         timeout: Request timeout.

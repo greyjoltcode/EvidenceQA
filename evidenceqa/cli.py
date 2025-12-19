@@ -224,7 +224,7 @@ def ask(
         Optional[str],
         typer.Option(
             "--provider", "-p",
-            help="Inference provider (openrouter, huggingface, together, fireworks, vllm)",
+            help="Inference provider (openrouter, together, fireworks, vllm)",
         ),
     ] = "openrouter",
     model: Annotated[
@@ -267,7 +267,6 @@ def ask(
 
     Providers (use --provider):
       - openrouter: Free tier available (default)
-      - huggingface: HF Inference Providers
       - together: Together AI
       - fireworks: Fireworks AI
       - vllm: Local vLLM server

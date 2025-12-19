@@ -34,13 +34,7 @@ pip install -e .
 export OPENROUTER_API_KEY="sk-or-..."
 ```
 
-**Option B: Hugging Face**
-```bash
-# Get token at https://huggingface.co/settings/tokens
-export HF_TOKEN="hf_..."
-```
-
-**Option C: Together AI / Fireworks**
+**Option B: Together AI / Fireworks**
 ```bash
 export TOGETHER_API_KEY="..."   # or
 export FIREWORKS_API_KEY="..."
@@ -59,9 +53,9 @@ evidenceqa index samples/ --out evidence_index.db
 evidenceqa ask "How many participants were enrolled in the trial?" \
     --show-evidence
 
-# Using Hugging Face Inference
+# Using Together AI
 evidenceqa ask "What were the adverse events?" \
-    --provider huggingface
+    --provider together
 
 # Using local vLLM (requires GPU)
 evidenceqa ask "What was the primary endpoint?" \
@@ -105,7 +99,6 @@ Evidence Pack Q&A supports multiple inference providers. **No local GPU required
 | Provider | Model | Free Tier | API Key Env Var |
 |----------|-------|-----------|-----------------|
 | **OpenRouter** | `nvidia/nemotron-3-nano-30b-a3b:free` | Yes | `OPENROUTER_API_KEY` |
-| **HuggingFace** | Routes to Fireworks/Together | Yes | `HF_TOKEN` |
 | **Together AI** | `nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16` | Credits | `TOGETHER_API_KEY` |
 | **Fireworks** | `accounts/fireworks/models/nemotron-nano-3-30b-a3b` | Credits | `FIREWORKS_API_KEY` |
 
@@ -114,13 +107,13 @@ Evidence Pack Q&A supports multiple inference providers. **No local GPU required
 export OPENROUTER_API_KEY="sk-or-..."
 evidenceqa ask "Question?" --provider openrouter
 
-# Hugging Face Inference Providers
-export HF_TOKEN="hf_..."
-evidenceqa ask "Question?" --provider huggingface
-
 # Together AI
 export TOGETHER_API_KEY="..."
 evidenceqa ask "Question?" --provider together
+
+# Fireworks AI
+export FIREWORKS_API_KEY="..."
+evidenceqa ask "Question?" --provider fireworks
 ```
 
 ### Local vLLM (Requires GPU)
@@ -187,7 +180,6 @@ evidenceqa ask "<question>" --index <index_path> [options]
 - `--max-evidence-tokens`: Maximum tokens in evidence pack (default: 40000)
 - `--provider`, `-p`: Inference provider (default: `openrouter`)
   - `openrouter` - Free tier available
-  - `huggingface` - HF Inference Providers
   - `together` - Together AI
   - `fireworks` - Fireworks AI
   - `vllm` - Local vLLM server
